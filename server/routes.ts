@@ -1,12 +1,13 @@
-import type { Express, Request } from "express";
+import type { Express } from "express";
 import { createServer, type Server } from "http";
-import { Server as SocketIOServer } from "socket.io";
 import { storage } from "./storage";
 import { insertUserSchema, insertChatRoomSchema, insertMessageSchema } from "@shared/schema";
 import bcrypt from "bcrypt";
 import { z } from "zod";
+import session from "express-session";
+import { setupSocket } from "./socket";
 
-// Extend Express Request to include user session
+// Extend Express Session to include user data
 declare module "express-session" {
   interface SessionData {
     userId?: string;
@@ -26,6 +27,9 @@ async function verifyPassword(password: string, hash: string): Promise<boolean> 
 
 export async function registerRoutes(app: Express): Promise<Server> {
   const httpServer = createServer(app);
+  
+  // Setup Socket.io
+  setupSocket(httpServer);
 
   // ============= Authentication Routes =============
   
@@ -98,7 +102,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Logout user
   app.post("/api/auth/logout", async (req, res) => {
-    req.session.destroy((err) => {
+    req.session.destroy((err: any) => {
       if (err) {
         return res.status(500).json({ error: "Failed to logout" });
       }
