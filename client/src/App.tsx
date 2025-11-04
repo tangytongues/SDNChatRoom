@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Switch, Route, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { SocketProvider, useSocket } from "@/hooks/useSocket";
 import AppSidebar from "@/components/AppSidebar";
 import ConnectionStatus from "@/components/ConnectionStatus";
 import Login from "@/pages/Login";
@@ -15,18 +16,28 @@ import Topology from "@/pages/Topology";
 import Policies from "@/pages/Policies";
 import Monitoring from "@/pages/Monitoring";
 import NotFound from "@/pages/not-found";
+import { logout } from "@/lib/auth";
 
 function Router() {
+  const [userId, setUserId] = useState<string | null>(null);
   const [username, setUsername] = useState<string | null>(null);
   const [currentRoom, setCurrentRoom] = useState<string | null>(null);
   const [location, setLocation] = useLocation();
+  const { isConnected } = useSocket();
 
-  const handleLogin = (user: string) => {
+  const handleLogin = (id: string, user: string) => {
+    setUserId(id);
     setUsername(user);
     setLocation("/dashboard");
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      console.error("Logout error:", error);
+    }
+    setUserId(null);
     setUsername(null);
     setCurrentRoom(null);
     setLocation("/");
@@ -42,7 +53,7 @@ function Router() {
     setLocation("/rooms");
   };
 
-  if (!username) {
+  if (!username || !userId) {
     return <Login onLogin={handleLogin} />;
   }
 
@@ -62,7 +73,7 @@ function Router() {
         <div className="flex flex-col flex-1 min-w-0">
           <header className="flex items-center justify-between p-4 border-b flex-shrink-0">
             <SidebarTrigger data-testid="button-sidebar-toggle" />
-            <ConnectionStatus isConnected={true} />
+            <ConnectionStatus isConnected={isConnected} />
           </header>
           <main className="flex-1 overflow-auto p-6">
             <Switch>
@@ -71,9 +82,10 @@ function Router() {
                 <Rooms onJoinRoom={handleJoinRoom} />
               </Route>
               <Route path="/chat">
-                {currentRoom && username ? (
+                {currentRoom && username && userId ? (
                   <Chat
                     roomId={currentRoom}
+                    userId={userId}
                     username={username}
                     onLeave={handleLeaveRoom}
                   />
@@ -104,10 +116,12 @@ function Router() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Router />
-      </TooltipProvider>
+      <SocketProvider>
+        <TooltipProvider>
+          <Toaster />
+          <Router />
+        </TooltipProvider>
+      </SocketProvider>
     </QueryClientProvider>
   );
 }
